@@ -7,6 +7,7 @@ import {
   getFruitsByType,
   getRecentConversations,
   getRecentMatches,
+  insertConversation,
   insertFruit,
   insertMatchEdges,
   rankMatches,
@@ -43,10 +44,29 @@ async function seedIfEmpty() {
   const seededFruits = await getFruitsByType();
   const seedApples = seededFruits.filter((f) => f.type === "apple");
   const seedOranges = seededFruits.filter((f) => f.type === "orange");
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+
   for (const apple of seedApples) {
-    const top = rankMatches(apple, seedOranges, 1, seedApples);
+    const top = rankMatches(apple, seedOranges, 3, seedApples);
     if (top.length > 0) {
-      await insertMatchEdges(apple, top, `seed:${apple.id}`);
+      const convId = `conversation:seed_${apple.id.split(":")[1] ?? apple.id}`;
+      await insertMatchEdges(apple, top.slice(0, 1), convId);
+      const best = top[0];
+      await insertConversation({
+        id: convId,
+        incomingFruitId: apple.id,
+        incomingFruitType: apple.type,
+        incomingFruitName: apple.name,
+        incomingFruit: apple,
+        attributesMessage: apple.attributesText ?? communicateAttributes(apple),
+        preferencesMessage: apple.preferencesText ?? communicatePreferences(apple),
+        topMatches: top,
+        llmToIncoming: `Seed baseline match for ${apple.name}: your #1 partner is ${best.partner.name} at ${pct(best.mutualScore)} mutual compatibility (Apple→Orange ${pct(best.appleToOrangeScore)}, Orange→Apple ${pct(best.orangeToAppleScore)}, confidence ${pct(best.confidence)}). Click "New Conversation" above to run live LLM narration.`,
+        llmToPartner: `Seed baseline notification for ${best.partner.name}: ${apple.name} matched with you at ${pct(best.mutualScore)} mutual compatibility across the initial 40-fruit basket.`,
+        llmProvider: "seed-baseline",
+        latencyMs: 12,
+        createdAt: apple.createdAt ?? new Date().toISOString(),
+      });
     }
   }
   return seededFruits;
