@@ -5,7 +5,10 @@ import {
   communicatePreferences,
   ensureSchema,
   generateFruitName,
+  getFruitsByType,
   insertFruit,
+  insertMatchEdges,
+  rankMatches,
   surrealQuery,
   type Fruit,
 } from "@/lib/engine";
@@ -50,11 +53,27 @@ export async function POST(req: Request) {
       });
     }
 
+    // Run initial two-sided matching across the 20 seed apples -> 20 seed oranges
+    // so analytics charts & graph edges are immediately populated on load.
+    const [seedApples, seedOranges] = await Promise.all([
+      getFruitsByType("apple"),
+      getFruitsByType("orange"),
+    ]);
+    let seededMatches = 0;
+    for (const apple of seedApples) {
+      const top = rankMatches(apple, seedOranges, 1, seedApples);
+      if (top.length > 0) {
+        await insertMatchEdges(apple, top, `seed:${apple.id}`);
+        seededMatches += top.length;
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       seeded: fruits.length,
       apples: appleIdx,
       oranges: orangeIdx,
+      seededMatches,
       reset,
     });
   } catch (error) {

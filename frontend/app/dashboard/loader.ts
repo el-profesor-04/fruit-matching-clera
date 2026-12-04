@@ -8,6 +8,8 @@ import {
   getRecentConversations,
   getRecentMatches,
   insertFruit,
+  insertMatchEdges,
+  rankMatches,
   type Fruit,
 } from "@/lib/engine";
 import {
@@ -38,7 +40,16 @@ async function seedIfEmpty() {
       ).toISOString(),
     });
   }
-  return getFruitsByType();
+  const seededFruits = await getFruitsByType();
+  const seedApples = seededFruits.filter((f) => f.type === "apple");
+  const seedOranges = seededFruits.filter((f) => f.type === "orange");
+  for (const apple of seedApples) {
+    const top = rankMatches(apple, seedOranges, 1, seedApples);
+    if (top.length > 0) {
+      await insertMatchEdges(apple, top, `seed:${apple.id}`);
+    }
+  }
+  return seededFruits;
 }
 
 export async function getDashboardData(): Promise<DashboardAnalytics> {
